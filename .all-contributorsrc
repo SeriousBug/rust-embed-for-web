@@ -33,6 +33,16 @@
         "code",
         "bug"
       ]
+    },
+    {
+      "login": "JayToltTech",
+      "name": "Jay Beavers",
+      "avatar_url": "https://avatars.githubusercontent.com/u/69092530?v=4",
+      "profile": "https://tolttechnologies.com",
+      "contributions": [
+        "code",
+        "bug"
+      ]
     }
   ],
   "contributorsPerLine": 7,
