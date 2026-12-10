@@ -14,9 +14,10 @@ pub(crate) trait MakeEmbed {
 
 impl MakeEmbed for Vec<u8> {
     fn make_embed(&self) -> TokenStream2 {
-        // Not sure why quote doesn't like it if I use #self here
-        let v = self;
-        quote! { &[#(#v),*] }
+        // One byte-string literal instead of one token per byte, which costs
+        // rustc ~200 bytes of memory per embedded byte.
+        let lit = proc_macro2::Literal::byte_string(self);
+        quote! { #lit as &[u8] }
     }
 }
 
