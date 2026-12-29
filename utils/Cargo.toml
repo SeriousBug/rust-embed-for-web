@@ -20,6 +20,8 @@ base85rs = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 # Compute the mime types
 new_mime_guess = "4.0.1"
+# Decompress files embedded without their uncompressed copy
+flate2 = "1.0"
 # Filter by glob include/exclude
 globset = { version = "0.4", optional = true }
 

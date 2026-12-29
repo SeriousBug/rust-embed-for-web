@@ -99,6 +99,14 @@ fn impl_rust_embed_for_web(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> 
 
     let config = read_attribute_config(ast);
 
+    if !config.should_uncompressed() && !config.should_gzip() {
+        return Err(syn::Error::new_spanned(
+            ast,
+            "`#[uncompressed = false]` can't be used with `#[gzip = false]`, \
+             the file contents are decompressed from the gzip version",
+        ));
+    }
+
     // If the folder does not exist, either fail the build or, when the
     // `allow_missing` attribute is set, generate an empty asset set.
     if !Path::new(&folder_path).exists() && !config.allow_missing() {
@@ -143,7 +151,18 @@ fn impl_rust_embed_for_web(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> 
 
 #[proc_macro_derive(
     RustEmbed,
-    attributes(folder, prefix, include, exclude, gzip, br, zstd, allow_missing, mtime)
+    attributes(
+        folder,
+        prefix,
+        include,
+        exclude,
+        gzip,
+        br,
+        zstd,
+        allow_missing,
+        mtime,
+        uncompressed
+    )
 )]
 /// A folder that is embedded into your program.
 ///
@@ -228,6 +247,14 @@ mod tests {
             syn::parse_str("#[folder = \"does-not-exist\"] #[allow_missing = true] struct Good;")
                 .unwrap();
         assert!(impl_rust_embed_for_web(&ast).is_ok());
+    }
+
+    #[test]
+    fn rejects_dropping_both_uncompressed_and_gzip() {
+        assert!(err_message(
+            "#[folder = \"src\"] #[uncompressed = false] #[gzip = false] struct Bad;"
+        )
+        .contains("can't be used with `#[gzip = false]`"));
     }
 
     #[test]

@@ -1,0 +1,129 @@
+use super::common::EmbedableFile;
+use flate2::bufread::GzDecoder;
+use std::{borrow::Cow, fmt::Debug, io::Read};
+
+/// A file embedded into the binary without its uncompressed copy, for embeds
+/// with the `#[uncompressed = false]` attribute.
+///
+/// Files that don't compress well are still embedded uncompressed. For all other
+/// files, every call to `data` decompresses the gzip version.
+#[derive(Clone, Copy)]
+pub struct CompressedFile {
+    name: &'static str,
+    /// `None` if only the compressed versions are embedded.
+    data: Option<&'static [u8]>,
+    data_gzip: Option<&'static [u8]>,
+    data_br: Option<&'static [u8]>,
+    data_zstd: Option<&'static [u8]>,
+    hash: &'static str,
+    etag: &'static str,
+    last_modified: Option<&'static str>,
+    last_modified_timestamp: Option<i64>,
+    mime_type: Option<&'static str>,
+}
+
+impl EmbedableFile for CompressedFile {
+    type Data = Cow<'static, [u8]>;
+    type Meta = &'static str;
+
+    fn name(&self) -> Self::Meta {
+        self.name
+    }
+
+    fn data(&self) -> Self::Data {
+        if let Some(data) = self.data {
+            return Cow::Borrowed(data);
+        }
+        let data_gzip = self
+            .data_gzip
+            .expect("A file without uncompressed data must have gzip data");
+        let mut data = Vec::new();
+        GzDecoder::new(data_gzip)
+            .read_to_end(&mut data)
+            .expect("Failed to decompress gzip data");
+        Cow::Owned(data)
+    }
+
+    fn data_gzip(&self) -> Option<Self::Data> {
+        self.data_gzip.map(Cow::Borrowed)
+    }
+
+    fn data_br(&self) -> Option<Self::Data> {
+        self.data_br.map(Cow::Borrowed)
+    }
+
+    fn data_zstd(&self) -> Option<Self::Data> {
+        self.data_zstd.map(Cow::Borrowed)
+    }
+
+    fn last_modified(&self) -> Option<Self::Meta> {
+        self.last_modified
+    }
+
+    fn last_modified_timestamp(&self) -> Option<i64> {
+        self.last_modified_timestamp
+    }
+
+    fn hash(&self) -> Self::Meta {
+        self.hash
+    }
+
+    fn etag(&self) -> Self::Meta {
+        self.etag
+    }
+
+    fn mime_type(&self) -> Option<Self::Meta> {
+        self.mime_type
+    }
+}
+
+impl CompressedFile {
+    #[doc(hidden)]
+    #[allow(clippy::too_many_arguments)]
+    /// This is used internally in derived code to create embedded file objects.
+    /// You don't want to manually use this function!
+    pub const fn __internal_make(
+        // Keep the order of these parameters the same as in `EmbeddedFile`, the
+        // derived code makes the same call for both.
+        name: &'static str,
+        data: Option<&'static [u8]>,
+        data_gzip: Option<&'static [u8]>,
+        data_br: Option<&'static [u8]>,
+        data_zstd: Option<&'static [u8]>,
+        hash: &'static str,
+        etag: &'static str,
+        last_modified: Option<&'static str>,
+        last_modified_timestamp: Option<i64>,
+        mime_type: Option<&'static str>,
+    ) -> CompressedFile {
+        CompressedFile {
+            name,
+            data,
+            data_gzip,
+            data_br,
+            data_zstd,
+            hash,
+            etag,
+            last_modified,
+            last_modified_timestamp,
+            mime_type,
+        }
+    }
+}
+
+impl Debug for CompressedFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CompressedFile")
+            .field("name", &self.name)
+            .field("hash", &self.hash)
+            .field("last_modified", &self.last_modified())
+            .field("mime_type", &self.mime_type)
+            .finish()
+    }
+}
+
+impl PartialEq for CompressedFile {
+    fn eq(&self, other: &Self) -> bool {
+        self.hash.eq(other.hash)
+    }
+}

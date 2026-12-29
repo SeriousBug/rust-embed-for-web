@@ -19,7 +19,7 @@ extern crate rust_embed_for_web_impl;
 
 pub use rust_embed_for_web_impl::*;
 
-pub use rust_embed_for_web_utils::{DynamicFile, EmbedableFile, EmbeddedFile};
+pub use rust_embed_for_web_utils::{CompressedFile, DynamicFile, EmbedableFile, EmbeddedFile};
 
 #[doc(hidden)]
 pub extern crate rust_embed_for_web_utils as utils;
@@ -30,12 +30,13 @@ pub extern crate rust_embed_for_web_utils as utils;
 /// mode or release mode:
 ///
 /// - In debug mode it will be a `DynamicFile`
-/// - In release mode it will be a `EmbeddedFile`
+/// - In release mode it will be a `EmbeddedFile`, or a `CompressedFile` if the
+///   embed has the `#[uncompressed = false]` attribute
 ///
 /// The derivation will automatically generate the correct file type. You don't
 /// need to directly interface with the different file types that might get
 /// returned: you should instead use the `EmbedableFile`  trait which is
-/// implemented for both.
+/// implemented for all of them.
 pub trait RustEmbed {
     type File: EmbedableFile;
 
