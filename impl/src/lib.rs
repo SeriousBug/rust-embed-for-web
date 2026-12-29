@@ -99,11 +99,12 @@ fn impl_rust_embed_for_web(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> 
 
     let config = read_attribute_config(ast);
 
-    if !config.should_uncompressed() && !config.should_gzip() {
+    let has_compression = config.should_gzip() || config.should_br() || config.should_zstd();
+    if !config.should_uncompressed() && !has_compression {
         return Err(syn::Error::new_spanned(
             ast,
-            "`#[uncompressed = false]` can't be used with `#[gzip = false]`, \
-             the file contents are decompressed from the gzip version",
+            "`#[uncompressed = false]` needs at least one of gzip, br or zstd enabled. \
+             zstd also needs the `compression-zstd` feature",
         ));
     }
 
@@ -250,11 +251,28 @@ mod tests {
     }
 
     #[test]
-    fn rejects_dropping_both_uncompressed_and_gzip() {
+    fn rejects_dropping_uncompressed_without_any_compression() {
         assert!(err_message(
-            "#[folder = \"src\"] #[uncompressed = false] #[gzip = false] struct Bad;"
+            "#[folder = \"src\"] #[uncompressed = false] \
+             #[gzip = false] #[br = false] #[zstd = false] struct Bad;"
         )
-        .contains("can't be used with `#[gzip = false]`"));
+        .contains("at least one of gzip, br or zstd"));
+    }
+
+    #[test]
+    fn allows_dropping_uncompressed_with_any_compression() {
+        for disabled in [
+            "#[br = false] #[zstd = false]",
+            "#[gzip = false] #[zstd = false]",
+            #[cfg(feature = "compression-zstd")]
+            "#[gzip = false] #[br = false]",
+        ] {
+            let ast: syn::DeriveInput = syn::parse_str(&format!(
+                "#[folder = \"src\"] #[uncompressed = false] {disabled} struct Good;"
+            ))
+            .unwrap();
+            assert!(impl_rust_embed_for_web(&ast).is_ok(), "{}", disabled);
+        }
     }
 
     #[test]

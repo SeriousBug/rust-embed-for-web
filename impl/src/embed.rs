@@ -67,24 +67,26 @@ impl<'t> MakeEmbed for EmbedDynamicFile<'t> {
             None
         };
         let data_br = if self.config.should_br() {
-            compress_br(&data).make_embed()
+            compress_br(&data)
         } else {
-            None::<Vec<u8>>.make_embed()
+            None
         };
         let data_zstd = if self.config.should_zstd() {
-            compress_zstd(&data).make_embed()
+            compress_zstd(&data)
         } else {
-            None::<Vec<u8>>.make_embed()
+            None
         };
+        let is_compressed = data_gzip.is_some() || data_br.is_some() || data_zstd.is_some();
         let data = if self.config.should_uncompressed() {
             data.make_embed()
-        } else if data_gzip.is_some() {
-            // Only gzip counts here, `CompressedFile::data` can't decompress br or zstd.
+        } else if is_compressed {
             None::<Vec<u8>>.make_embed()
         } else {
             Some(data).make_embed()
         };
         let data_gzip = data_gzip.make_embed();
+        let data_br = data_br.make_embed();
+        let data_zstd = data_zstd.make_embed();
         let hash = file.hash().make_embed();
         let etag = file.etag().make_embed();
         let (last_modified, last_modified_timestamp) = if self.config.should_mtime() {

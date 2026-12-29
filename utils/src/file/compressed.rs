@@ -1,4 +1,5 @@
 use super::common::EmbedableFile;
+use brotli_decompressor::BrotliDecompress;
 use flate2::bufread::GzDecoder;
 use std::{borrow::Cow, fmt::Debug, io::Read};
 
@@ -6,7 +7,7 @@ use std::{borrow::Cow, fmt::Debug, io::Read};
 /// with the `#[uncompressed = false]` attribute.
 ///
 /// Files that don't compress well are still embedded uncompressed. For all other
-/// files, every call to `data` decompresses the gzip version.
+/// files, every call to `data` decompresses one of the compressed versions.
 #[derive(Clone, Copy)]
 pub struct CompressedFile {
     name: &'static str,
@@ -31,17 +32,10 @@ impl EmbedableFile for CompressedFile {
     }
 
     fn data(&self) -> Self::Data {
-        if let Some(data) = self.data {
-            return Cow::Borrowed(data);
+        match self.data {
+            Some(data) => Cow::Borrowed(data),
+            None => Cow::Owned(self.decompress()),
         }
-        let data_gzip = self
-            .data_gzip
-            .expect("A file without uncompressed data must have gzip data");
-        let mut data = Vec::new();
-        GzDecoder::new(data_gzip)
-            .read_to_end(&mut data)
-            .expect("Failed to decompress gzip data");
-        Cow::Owned(data)
     }
 
     fn data_gzip(&self) -> Option<Self::Data> {
@@ -78,6 +72,26 @@ impl EmbedableFile for CompressedFile {
 }
 
 impl CompressedFile {
+    // Tries the formats from the fastest to the slowest one to decompress.
+    fn decompress(&self) -> Vec<u8> {
+        #[cfg(feature = "compression-zstd")]
+        if let Some(data_zstd) = self.data_zstd {
+            return zstd::decode_all(data_zstd).expect("Failed to decompress zstd data");
+        }
+        let mut data = Vec::new();
+        if let Some(data_gzip) = self.data_gzip {
+            GzDecoder::new(data_gzip)
+                .read_to_end(&mut data)
+                .expect("Failed to decompress gzip data");
+        } else {
+            let mut data_br = self
+                .data_br
+                .expect("A file without uncompressed data must have compressed data");
+            BrotliDecompress(&mut data_br, &mut data).expect("Failed to decompress br data");
+        }
+        data
+    }
+
     #[doc(hidden)]
     #[allow(clippy::too_many_arguments)]
     /// This is used internally in derived code to create embedded file objects.

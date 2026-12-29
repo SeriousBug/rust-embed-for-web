@@ -24,7 +24,7 @@ executable in exchange for better performance at runtime. In particular:
     compress much further if at all, then the compressed version is not included.
   - You can also disable this behavior by adding an attribute `#[gzip = false]`, `#[br = false]`, or `#[zstd = false]`
     When disabled, the compressed files won't be included for that embed.
-  - Or you can keep only the compressed version with `#[uncompressed = false]`, see
+  - Or you can keep only the compressed versions with `#[uncompressed = false]`, see
     [`uncompressed`](#uncompressed).
 - Some metadata that is useful for web headers like `ETag` and `Last-Modified`
   are computed ahead of time and embedded into the executable. This makes it
@@ -170,13 +170,13 @@ Add `#[mtime = false]` to omit the timestamps from the embed. This will cause
 
 By default each file is embedded uncompressed, next to its compressed versions.
 Add `#[uncompressed = false]` to drop the uncompressed copy of every file that
-has a gzip version, which makes your executable smaller. Files that don't
-compress well are still embedded as is.
+has a compressed version, which makes your executable smaller. Files that don't
+compress well are still embedded as is. This works with any combination of gzip,
+brotli and zstd, as long as at least one of them is enabled.
 
 `data` still returns the original contents for every file, but it has to
-decompress the gzip version on each call if there is no uncompressed copy. The
-file data in release builds is then a `Cow<'static, [u8]>` instead of a
-`&'static [u8]`. This can't be combined with `#[gzip = false]`.
+decompress them on each call if there is no uncompressed copy. The file data in
+release builds is then a `Cow<'static, [u8]>` instead of a `&'static [u8]`.
 
 ## Contributors
 
