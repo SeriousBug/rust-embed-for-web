@@ -127,3 +127,51 @@ impl PartialEq for CompressedFile {
         self.hash.eq(other.hash)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_file(hash: &'static str) -> CompressedFile {
+        CompressedFile::__internal_make(
+            "index.html",
+            Some(b"data"),
+            Some(b"gzip"),
+            Some(b"br"),
+            Some(b"zstd"),
+            hash,
+            "etag",
+            Some("last modified"),
+            Some(1),
+            Some("text/html"),
+        )
+    }
+
+    #[test]
+    fn fields_are_in_the_right_order() {
+        let file = make_file("hash");
+        assert_eq!(file.name(), "index.html");
+        assert_eq!(file.data().as_ref(), b"data");
+        assert_eq!(file.data_gzip().unwrap().as_ref(), b"gzip");
+        assert_eq!(file.data_br().unwrap().as_ref(), b"br");
+        assert_eq!(file.data_zstd().unwrap().as_ref(), b"zstd");
+        assert_eq!(file.hash(), "hash");
+        assert_eq!(file.etag(), "etag");
+        assert_eq!(file.last_modified(), Some("last modified"));
+        assert_eq!(file.last_modified_timestamp(), Some(1));
+        assert_eq!(file.mime_type(), Some("text/html"));
+    }
+
+    #[test]
+    fn files_are_compared_by_hash() {
+        assert_eq!(make_file("hash"), make_file("hash"));
+        assert_ne!(make_file("hash"), make_file("other hash"));
+    }
+
+    #[test]
+    fn debug_output_leaves_out_the_contents() {
+        let debug = format!("{:?}", make_file("hash"));
+        assert!(debug.contains("index.html"), "{}", debug);
+        assert!(!debug.contains("data"), "{}", debug);
+    }
+}

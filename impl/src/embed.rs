@@ -79,6 +79,7 @@ impl<'t> MakeEmbed for EmbedDynamicFile<'t> {
         let data = if self.config.should_uncompressed() {
             data.make_embed()
         } else if data_gzip.is_some() {
+            // Only gzip counts here, `CompressedFile::data` can't decompress br or zstd.
             None::<Vec<u8>>.make_embed()
         } else {
             Some(data).make_embed()
