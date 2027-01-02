@@ -75,8 +75,14 @@ mod embedded {
 
     fn assert_uncompressed_copy_is_dropped<T: RustEmbed<File = CompressedFile>>() {
         for path in COMPRESSIBLE {
-            let data = T::get(path).unwrap().data();
-            assert!(matches!(data, Cow::Owned(_)), "{}", path);
+            let first = T::get(path).unwrap().data();
+            let second = T::get(path).unwrap().data();
+            match (&first, &second) {
+                (Cow::Borrowed(first), Cow::Borrowed(second)) => {
+                    assert_eq!(first.as_ptr(), second.as_ptr(), "{} is not cached", path);
+                }
+                _ => panic!("{} should be decompressed from the cache", path),
+            }
         }
         // These have no compressed version, so they are embedded as is.
         for path in NOT_COMPRESSIBLE {

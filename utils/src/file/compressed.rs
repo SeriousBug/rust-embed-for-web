@@ -1,13 +1,14 @@
 use super::common::EmbedableFile;
 use brotli_decompressor::BrotliDecompress;
 use flate2::bufread::GzDecoder;
-use std::{borrow::Cow, fmt::Debug, io::Read};
+use std::{borrow::Cow, fmt::Debug, io::Read, sync::OnceLock};
 
 /// A file embedded into the binary without its uncompressed copy, for embeds
 /// with the `#[uncompressed = false]` attribute.
 ///
 /// Files that don't compress well are still embedded uncompressed. For all other
-/// files, every call to `data` decompresses one of the compressed versions.
+/// files, the first call to `data` decompresses one of the compressed versions
+/// and caches the result, and later calls return the cached data.
 #[derive(Clone, Copy)]
 pub struct CompressedFile {
     name: &'static str,
@@ -21,6 +22,7 @@ pub struct CompressedFile {
     last_modified: Option<&'static str>,
     last_modified_timestamp: Option<i64>,
     mime_type: Option<&'static str>,
+    cache: &'static OnceLock<Vec<u8>>,
 }
 
 impl EmbedableFile for CompressedFile {
@@ -34,7 +36,11 @@ impl EmbedableFile for CompressedFile {
     fn data(&self) -> Self::Data {
         match self.data {
             Some(data) => Cow::Borrowed(data),
-            None => Cow::Owned(self.decompress()),
+            None => {
+                let cache: &'static OnceLock<Vec<u8>> = self.cache;
+                let data: &'static [u8] = cache.get_or_init(|| self.decompress()).as_slice();
+                Cow::Borrowed(data)
+            }
         }
     }
 
@@ -109,6 +115,7 @@ impl CompressedFile {
         last_modified: Option<&'static str>,
         last_modified_timestamp: Option<i64>,
         mime_type: Option<&'static str>,
+        cache: &'static OnceLock<Vec<u8>>,
     ) -> CompressedFile {
         CompressedFile {
             name,
@@ -121,6 +128,7 @@ impl CompressedFile {
             last_modified,
             last_modified_timestamp,
             mime_type,
+            cache,
         }
     }
 }
@@ -145,8 +153,11 @@ impl PartialEq for CompressedFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use flate2::{write::GzEncoder, Compression};
+    use std::io::Write;
 
     fn make_file(hash: &'static str) -> CompressedFile {
+        static CACHE: OnceLock<Vec<u8>> = OnceLock::new();
         CompressedFile::__internal_make(
             "index.html",
             Some(b"data"),
@@ -158,6 +169,7 @@ mod tests {
             Some("last modified"),
             Some(1),
             Some("text/html"),
+            &CACHE,
         )
     }
 
@@ -187,5 +199,38 @@ mod tests {
         let debug = format!("{:?}", make_file("hash"));
         assert!(debug.contains("index.html"), "{}", debug);
         assert!(!debug.contains("data"), "{}", debug);
+    }
+
+    #[test]
+    fn decompressed_data_is_cached() {
+        static CACHE: OnceLock<Vec<u8>> = OnceLock::new();
+        let mut compressed = Vec::new();
+        let mut encoder = GzEncoder::new(&mut compressed, Compression::default());
+        encoder.write_all(b"the original data").unwrap();
+        encoder.finish().unwrap();
+        let compressed: &'static [u8] = Box::leak(compressed.into_boxed_slice());
+
+        let file = CompressedFile::__internal_make(
+            "index.html",
+            None,
+            Some(compressed),
+            None,
+            None,
+            "hash",
+            "etag",
+            None,
+            None,
+            Some("text/html"),
+            &CACHE,
+        );
+
+        let first = file.data();
+        let second = file.data();
+        assert_eq!(first.as_ref(), b"the original data");
+        assert_eq!(second.as_ref(), b"the original data");
+        match (&first, &second) {
+            (Cow::Borrowed(a), Cow::Borrowed(b)) => assert_eq!(a.as_ptr(), b.as_ptr()),
+            _ => panic!("decompressed data should be borrowed from the cache"),
+        }
     }
 }

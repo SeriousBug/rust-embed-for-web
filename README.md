@@ -174,8 +174,9 @@ has a compressed version, which makes your executable smaller. Files that don't
 compress well are still embedded as is. This works with any combination of gzip,
 brotli and zstd, as long as at least one of them is enabled.
 
-`data` still returns the original contents for every file, but it has to
-decompress them on each call if there is no uncompressed copy. The file data in
+`data` still returns the original contents for every file. When there is no
+uncompressed copy, the first call to `data` decompresses the file and caches
+the result, and later calls return the cached contents. The file data in
 release builds is then a `Cow<'static, [u8]>` instead of a `&'static [u8]`.
 
 ## Contributors
