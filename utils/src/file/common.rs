@@ -29,19 +29,19 @@ pub trait EmbedableFile {
     ///
     /// This is `Some` if precompression has been done. `None` if the file was
     /// not precompressed, either because the file doesn't benefit from
-    /// compression or because gzip was disabled with `#[gzip = false]`.
+    /// compression or because gzip is not in the embed's `format`.
     fn data_gzip(&self) -> Option<Self::Data>;
     /// The contents of the file, compressed with brotli.
     ///
     /// This is `Some` if precompression has been done. `None` if the file was
     /// not precompressed, either because the file doesn't benefit from
-    /// compression or because gzip was disabled with `#[br = false]`.
+    /// compression or because br is not in the embed's `format`.
     fn data_br(&self) -> Option<Self::Data>;
     /// The contents of the file, compressed with zstd.
     ///
     /// This is `Some` if precompression has been done. `None` if the file was
     /// not precompressed, either because the file doesn't benefit from
-    /// compression or because zstd was disabled with `#[zstd = false]`.
+    /// compression or because zstd is not in the embed's `format`.
     #[cfg(feature = "compression-zstd")]
     fn data_zstd(&self) -> Option<Self::Data>;
 
