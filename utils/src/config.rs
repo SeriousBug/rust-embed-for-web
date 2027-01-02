@@ -1,6 +1,39 @@
 #[cfg(feature = "include-exclude")]
 use globset::{Glob, GlobMatcher};
 
+/// A format that a file can be embedded in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Gzip,
+    Br,
+    Zstd,
+    Uncompressed,
+}
+
+impl Format {
+    pub const ALL: [Format; 4] = [Format::Gzip, Format::Br, Format::Zstd, Format::Uncompressed];
+
+    /// Parse a format name as used in the `format` attribute.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "gzip" => Some(Format::Gzip),
+            "br" => Some(Format::Br),
+            "zstd" => Some(Format::Zstd),
+            "uncompressed" => Some(Format::Uncompressed),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Format::Gzip => "gzip",
+            Format::Br => "br",
+            Format::Zstd => "zstd",
+            Format::Uncompressed => "uncompressed",
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Config {
     #[cfg(feature = "include-exclude")]
@@ -59,15 +92,29 @@ impl Config {
         );
     }
 
+    /// Replace the formats embedded for each file.
+    ///
+    /// Formats that are not listed are dropped.
+    pub fn set_format(&mut self, formats: &[Format]) {
+        self.gzip = formats.contains(&Format::Gzip);
+        self.br = formats.contains(&Format::Br);
+        self.zstd = formats.contains(&Format::Zstd);
+        self.uncompressed = formats.contains(&Format::Uncompressed);
+    }
+
+    /// Deprecated: use `set_format` instead.
     pub fn set_gzip(&mut self, status: bool) {
         self.gzip = status;
     }
 
+    /// Deprecated: use `set_format` instead.
     pub fn set_br(&mut self, status: bool) {
         self.br = status;
     }
 
     /// Enable or disable zstd compression for embedded files.
+    ///
+    /// Deprecated: use `set_format` instead.
     pub fn set_zstd(&mut self, status: bool) {
         self.zstd = status;
     }
@@ -84,6 +131,7 @@ impl Config {
         self.mtime = status;
     }
 
+    /// Deprecated: use `set_format` instead.
     pub fn set_uncompressed(&mut self, status: bool) {
         self.uncompressed = status;
     }
@@ -158,5 +206,43 @@ impl Config {
 
     pub fn should_uncompressed(&self) -> bool {
         self.uncompressed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_roundtrip_through_their_names() {
+        for format in Format::ALL {
+            assert_eq!(Format::from_name(format.name()), Some(format));
+        }
+        assert_eq!(Format::from_name("brotli"), None);
+    }
+
+    #[test]
+    fn default_formats_are_unchanged() {
+        let config = Config::default();
+        assert!(config.should_gzip());
+        assert!(config.should_br());
+        assert_eq!(config.should_zstd(), cfg!(feature = "compression-zstd"));
+        assert!(config.should_uncompressed());
+    }
+
+    #[test]
+    fn set_format_replaces_every_format() {
+        let mut config = Config::default();
+        config.set_format(&[Format::Gzip]);
+        assert!(config.should_gzip());
+        assert!(!config.should_br());
+        assert!(!config.should_zstd());
+        assert!(!config.should_uncompressed());
+
+        config.set_format(&Format::ALL);
+        assert!(config.should_gzip());
+        assert!(config.should_br());
+        assert!(config.should_uncompressed());
+        assert_eq!(config.should_zstd(), cfg!(feature = "compression-zstd"));
     }
 }

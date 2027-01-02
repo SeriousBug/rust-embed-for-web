@@ -8,7 +8,7 @@ mod file;
 pub use file::*;
 
 mod config;
-pub use config::Config;
+pub use config::{Config, Format};
 
 pub struct FileEntry {
     pub rel_path: String,
