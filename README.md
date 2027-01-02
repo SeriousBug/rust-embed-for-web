@@ -43,7 +43,7 @@ executable in exchange for better performance at runtime. In particular:
 
 ```toml
 [dependencies]
-rust-embed-for-web="11.5.1"
+rust-embed-for-web="11.6.0"
 ```
 
 ## Usage
@@ -153,7 +153,7 @@ To enable zstd compression, add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-rust-embed-for-web = { version = "11.5.1", features = ["compression-zstd"] }
+rust-embed-for-web = { version = "11.6.0", features = ["compression-zstd"] }
 ```
 
 You can also leave zstd out for specific embeds with the `format` attribute as described in [Choosing formats](#choosing-formats).
