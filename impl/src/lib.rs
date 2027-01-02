@@ -99,6 +99,15 @@ fn impl_rust_embed_for_web(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> 
 
     let config = read_attribute_config(ast);
 
+    let has_compression = config.should_gzip() || config.should_br() || config.should_zstd();
+    if !config.should_uncompressed() && !has_compression {
+        return Err(syn::Error::new_spanned(
+            ast,
+            "`#[uncompressed = false]` needs at least one of gzip, br or zstd enabled. \
+             zstd also needs the `compression-zstd` feature",
+        ));
+    }
+
     // If the folder does not exist, either fail the build or, when the
     // `allow_missing` attribute is set, generate an empty asset set.
     if !Path::new(&folder_path).exists() && !config.allow_missing() {
@@ -143,7 +152,18 @@ fn impl_rust_embed_for_web(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> 
 
 #[proc_macro_derive(
     RustEmbed,
-    attributes(folder, prefix, include, exclude, gzip, br, zstd, allow_missing, mtime)
+    attributes(
+        folder,
+        prefix,
+        include,
+        exclude,
+        gzip,
+        br,
+        zstd,
+        allow_missing,
+        mtime,
+        uncompressed
+    )
 )]
 /// A folder that is embedded into your program.
 ///
@@ -228,6 +248,31 @@ mod tests {
             syn::parse_str("#[folder = \"does-not-exist\"] #[allow_missing = true] struct Good;")
                 .unwrap();
         assert!(impl_rust_embed_for_web(&ast).is_ok());
+    }
+
+    #[test]
+    fn rejects_dropping_uncompressed_without_any_compression() {
+        assert!(err_message(
+            "#[folder = \"src\"] #[uncompressed = false] \
+             #[gzip = false] #[br = false] #[zstd = false] struct Bad;"
+        )
+        .contains("at least one of gzip, br or zstd"));
+    }
+
+    #[test]
+    fn allows_dropping_uncompressed_with_any_compression() {
+        for disabled in [
+            "#[br = false] #[zstd = false]",
+            "#[gzip = false] #[zstd = false]",
+            #[cfg(feature = "compression-zstd")]
+            "#[gzip = false] #[br = false]",
+        ] {
+            let ast: syn::DeriveInput = syn::parse_str(&format!(
+                "#[folder = \"src\"] #[uncompressed = false] {disabled} struct Good;"
+            ))
+            .unwrap();
+            assert!(impl_rust_embed_for_web(&ast).is_ok(), "{}", disabled);
+        }
     }
 
     #[test]

@@ -12,6 +12,7 @@ pub struct Config {
     zstd: bool,
     allow_missing: bool,
     mtime: bool,
+    uncompressed: bool,
 }
 
 impl Default for Config {
@@ -29,6 +30,7 @@ impl Default for Config {
             zstd: false,
             allow_missing: false,
             mtime: true,
+            uncompressed: true,
         }
     }
 }
@@ -80,6 +82,10 @@ impl Config {
 
     pub fn set_mtime(&mut self, status: bool) {
         self.mtime = status;
+    }
+
+    pub fn set_uncompressed(&mut self, status: bool) {
+        self.uncompressed = status;
     }
 
     #[cfg(feature = "include-exclude")]
@@ -148,5 +154,9 @@ impl Config {
 
     pub fn should_mtime(&self) -> bool {
         self.mtime
+    }
+
+    pub fn should_uncompressed(&self) -> bool {
+        self.uncompressed
     }
 }

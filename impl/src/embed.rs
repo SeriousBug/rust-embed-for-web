@@ -62,21 +62,31 @@ impl<'t> MakeEmbed for EmbedDynamicFile<'t> {
         let name = file.name().make_embed();
         let data = file.data();
         let data_gzip = if self.config.should_gzip() {
-            compress_gzip(&data).make_embed()
+            compress_gzip(&data)
         } else {
-            None::<Vec<u8>>.make_embed()
+            None
         };
         let data_br = if self.config.should_br() {
-            compress_br(&data).make_embed()
+            compress_br(&data)
         } else {
-            None::<Vec<u8>>.make_embed()
+            None
         };
         let data_zstd = if self.config.should_zstd() {
-            compress_zstd(&data).make_embed()
+            compress_zstd(&data)
         } else {
-            None::<Vec<u8>>.make_embed()
+            None
         };
-        let data = data.make_embed();
+        let is_compressed = data_gzip.is_some() || data_br.is_some() || data_zstd.is_some();
+        let data = if self.config.should_uncompressed() {
+            data.make_embed()
+        } else if is_compressed {
+            None::<Vec<u8>>.make_embed()
+        } else {
+            Some(data).make_embed()
+        };
+        let data_gzip = data_gzip.make_embed();
+        let data_br = data_br.make_embed();
+        let data_zstd = data_zstd.make_embed();
         let hash = file.hash().make_embed();
         let etag = file.etag().make_embed();
         let (last_modified, last_modified_timestamp) = if self.config.should_mtime() {
@@ -88,9 +98,10 @@ impl<'t> MakeEmbed for EmbedDynamicFile<'t> {
             (None::<String>.make_embed(), None::<i64>.make_embed())
         };
         let mime_type = file.mime_type().make_embed();
+        let file_type = file_type(self.config);
         // Make sure that the order of these parameters is correct!
         quote! {
-            rust_embed_for_web::EmbeddedFile::__internal_make(
+            #file_type::__internal_make(
                 #name,
                 #data,
                 #data_gzip,
@@ -103,6 +114,14 @@ impl<'t> MakeEmbed for EmbedDynamicFile<'t> {
                 #mime_type,
             )
         }
+    }
+}
+
+fn file_type(config: &Config) -> TokenStream2 {
+    if config.should_uncompressed() {
+        quote! { rust_embed_for_web::EmbeddedFile }
+    } else {
+        quote! { rust_embed_for_web::CompressedFile }
     }
 }
 
@@ -140,11 +159,13 @@ pub(crate) fn generate_embed_impl(
         })
         .collect();
 
+    let file_type = file_type(config);
+
     quote! {
       impl #ident {
-          fn get(path: &str) -> Option<rust_embed_for_web::EmbeddedFile> {
+          fn get(path: &str) -> Option<#file_type> {
               // Sorted by path at macro-expansion time, so a binary search is valid.
-              const ENTRIES: &[(&str, rust_embed_for_web::EmbeddedFile)] = &[
+              const ENTRIES: &[(&str, #file_type)] = &[
                   #(#embeds)*
               ];
               ENTRIES
@@ -155,7 +176,7 @@ pub(crate) fn generate_embed_impl(
       }
 
       impl rust_embed_for_web::RustEmbed for #ident {
-        type File = rust_embed_for_web::EmbeddedFile;
+        type File = #file_type;
 
         fn get(file_path: &str) -> Option<Self::File> {
           #ident::get(file_path)
