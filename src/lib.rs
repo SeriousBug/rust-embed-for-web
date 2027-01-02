@@ -31,7 +31,7 @@ pub extern crate rust_embed_for_web_utils as utils;
 ///
 /// - In debug mode it will be a `DynamicFile`
 /// - In release mode it will be a `EmbeddedFile`, or a `CompressedFile` if the
-///   embed has the `#[uncompressed = false]` attribute
+///   embed's `format` leaves out `uncompressed`
 ///
 /// The derivation will automatically generate the correct file type. You don't
 /// need to directly interface with the different file types that might get

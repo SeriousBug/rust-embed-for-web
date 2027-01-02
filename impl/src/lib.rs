@@ -97,7 +97,7 @@ fn impl_rust_embed_for_web(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> 
         folder_path
     };
 
-    let config = read_attribute_config(ast);
+    let config = read_attribute_config(ast)?;
 
     let has_compression = config.should_gzip() || config.should_br() || config.should_zstd();
     if !config.should_uncompressed() && !has_compression {
@@ -157,6 +157,7 @@ fn impl_rust_embed_for_web(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> 
         prefix,
         include,
         exclude,
+        format,
         gzip,
         br,
         zstd,
@@ -178,6 +179,41 @@ fn impl_rust_embed_for_web(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> 
 /// The `folder` is relative to where your `Cargo.toml` file is located. This
 /// example will embed the files under `<your-workspace>/examples/public` into
 /// your program.
+///
+/// # Formats
+///
+/// By default every file is embedded uncompressed, plus each enabled
+/// compression format. Use `format` to choose the formats to embed:
+///
+/// ```ignore
+/// #[derive(RustEmbed)]
+/// #[folder = "examples/public"]
+/// #[format = "gzip,br,zstd"]
+/// struct MyEmbeddedFiles;
+/// ```
+///
+/// Valid formats are `gzip`, `br`, `zstd`, and `uncompressed`. `zstd` needs the
+/// `compression-zstd` feature. A single `format` attribute takes a
+/// comma-separated list, and the attribute can also be repeated:
+///
+/// ```ignore
+/// #[derive(RustEmbed)]
+/// #[folder = "examples/public"]
+/// #[format = "gzip"]
+/// #[format = "uncompressed"]
+/// struct MyEmbeddedFiles;
+/// ```
+///
+/// When `uncompressed` is left out, files that compress well are embedded only
+/// in their compressed form. `data` decompresses such a file on its first call
+/// and caches the result for later calls. Files that don't compress well are
+/// still embedded uncompressed.
+///
+/// # Deprecated attributes
+///
+/// The `gzip`, `br`, `zstd`, and `uncompressed` boolean attributes are
+/// deprecated in favor of `format`. They still work for existing code, but
+/// cannot be combined with `format`.
 ///
 /// Please check the package readme for more details.
 pub fn derive_input_object(input: TokenStream) -> TokenStream {
@@ -272,6 +308,54 @@ mod tests {
             ))
             .unwrap();
             assert!(impl_rust_embed_for_web(&ast).is_ok(), "{}", disabled);
+        }
+    }
+
+    #[test]
+    fn rejects_unknown_formats() {
+        assert!(
+            err_message("#[folder = \"src\"] #[format = \"brotli\"] struct Bad;")
+                .contains("unknown format `brotli`")
+        );
+    }
+
+    #[test]
+    fn rejects_an_empty_format_list() {
+        assert!(
+            err_message("#[folder = \"src\"] #[format = \"\"] struct Bad;")
+                .contains("at least one of")
+        );
+    }
+
+    #[test]
+    fn rejects_combining_format_with_deprecated_attributes() {
+        assert!(err_message(
+            "#[folder = \"src\"] #[format = \"gzip\"] #[gzip = false] struct Bad;"
+        )
+        .contains("cannot be combined with the deprecated"));
+    }
+
+    #[cfg(not(feature = "compression-zstd"))]
+    #[test]
+    fn rejects_zstd_format_without_the_feature() {
+        assert!(
+            err_message("#[folder = \"src\"] #[format = \"zstd\"] struct Bad;")
+                .contains("compression-zstd")
+        );
+    }
+
+    #[test]
+    fn accepts_format_lists_and_repeated_attributes() {
+        for format in [
+            "#[format = \"gzip, br\"]",
+            "#[format = \"gzip\"] #[format = \"br\"]",
+            "#[format = \"uncompressed\"]",
+            #[cfg(feature = "compression-zstd")]
+            "#[format = \"gzip,br,zstd,uncompressed\"]",
+        ] {
+            let ast: syn::DeriveInput =
+                syn::parse_str(&format!("#[folder = \"src\"] {format} struct Good;")).unwrap();
+            assert!(impl_rust_embed_for_web(&ast).is_ok(), "{}", format);
         }
     }
 

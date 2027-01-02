@@ -22,10 +22,10 @@ executable in exchange for better performance at runtime. In particular:
   or decompress anything at runtime.
   - If the compression makes little difference, for example a jpeg file won't
     compress much further if at all, then the compressed version is not included.
-  - You can also disable this behavior by adding an attribute `#[gzip = false]`, `#[br = false]`, or `#[zstd = false]`
-    When disabled, the compressed files won't be included for that embed.
-  - Or you can keep only the compressed versions with `#[uncompressed = false]`, see
-    [`uncompressed`](#uncompressed).
+  - You can choose which formats to include with `#[format = "..."]`, see
+    [Choosing formats](#choosing-formats). When you leave out `uncompressed`,
+    files that compress well are stored only in their compressed form, and
+    `data()` decompresses them on first use and caches the result.
 - Some metadata that is useful for web headers like `ETag` and `Last-Modified`
   are computed ahead of time and embedded into the executable. This makes it
   possible to use these in a web server without any computation at runtime.
@@ -66,13 +66,41 @@ fn main() {
 
 The path for the `folder` is resolved relative to where `Cargo.toml` is.
 
-### Disabling compression
+### Choosing formats
 
-You can add `#[gzip = false]`, `#[br = false]`, and/or `#[zstd = false]` attributes to your embed to
-disable gzip, brotli, and/or zstd compression for the files in that embed.
-`rust-embed-for-web` will only include compressed files where the compression
-actually makes files smaller so files that won't compress well like images or
-archives already don't include their compressed versions. However you can
+By default every file is embedded uncompressed, plus each compression format
+that is enabled (gzip, br, and zstd when the `compression-zstd` feature is
+enabled). Use `#[format = "..."]` to choose the formats to embed:
+
+```rust
+#[derive(RustEmbed)]
+#[folder = "examples/public/"]
+#[format = "gzip,br,uncompressed"]
+struct Asset;
+```
+
+Valid formats are `gzip`, `br`, `zstd`, and `uncompressed`. `zstd` needs the
+`compression-zstd` feature. A single attribute takes a comma-separated list,
+and the attribute can also be repeated:
+
+```rust
+#[derive(RustEmbed)]
+#[folder = "examples/public/"]
+#[format = "gzip"]
+#[format = "br"]
+struct Asset;
+```
+
+`rust-embed-for-web` only includes compressed files where the compression
+actually makes files smaller, so files that won't compress well like images or
+archives are already embedded uncompressed.
+
+When `uncompressed` is left out, files that compress well are embedded only in
+their compressed form, which makes your executable smaller. `data` still
+returns the original contents for every file: the first call decompresses the
+file and caches the result, and later calls return the cached contents. The
+file data in release builds is then a `Cow<'static, [u8]>` instead of a
+`&'static [u8]`. Files that don't compress well are still embedded uncompressed.
 
 ## Features
 
@@ -128,7 +156,7 @@ To enable zstd compression, add this to your `Cargo.toml`:
 rust-embed-for-web = { version = "11.5.1", features = ["compression-zstd"] }
 ```
 
-You can also disable zstd compression for specific embeds using the `#[zstd = false]` attribute as described in the "Disabling compression" section above.
+You can also leave zstd out for specific embeds with the `format` attribute as described in [Choosing formats](#choosing-formats).
 
 ### Other Configuration
 
@@ -165,19 +193,6 @@ By default the last modified timestamp of each file is embedded. This can make
 builds non-reproducible if you take a fresh checkout each time before building.
 Add `#[mtime = false]` to omit the timestamps from the embed. This will cause
 `last_modified` and `last_modified_timestamp` to always return `None`.
-
-#### `uncompressed`
-
-By default each file is embedded uncompressed, next to its compressed versions.
-Add `#[uncompressed = false]` to drop the uncompressed copy of every file that
-has a compressed version, which makes your executable smaller. Files that don't
-compress well are still embedded as is. This works with any combination of gzip,
-brotli and zstd, as long as at least one of them is enabled.
-
-`data` still returns the original contents for every file. When there is no
-uncompressed copy, the first call to `data` decompresses the file and caches
-the result, and later calls return the cached contents. The file data in
-release builds is then a `Cow<'static, [u8]>` instead of a `&'static [u8]`.
 
 ## Contributors
 

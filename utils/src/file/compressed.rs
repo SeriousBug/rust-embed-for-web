@@ -4,7 +4,7 @@ use flate2::bufread::GzDecoder;
 use std::{borrow::Cow, fmt::Debug, io::Read, sync::OnceLock};
 
 /// A file embedded into the binary without its uncompressed copy, for embeds
-/// with the `#[uncompressed = false]` attribute.
+/// whose `format` leaves out `uncompressed`.
 ///
 /// Files that don't compress well are still embedded uncompressed. For all other
 /// files, the first call to `data` decompresses one of the compressed versions
