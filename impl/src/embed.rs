@@ -48,11 +48,20 @@ impl<T: MakeEmbed> MakeEmbed for Option<T> {
 struct EmbedDynamicFile<'t> {
     file: &'t DynamicFile,
     config: &'t Config,
+    cache: Option<syn::Ident>,
 }
 
 impl<'t> EmbedDynamicFile<'t> {
-    fn new(file: &'t DynamicFile, config: &'t Config) -> EmbedDynamicFile<'t> {
-        EmbedDynamicFile { file, config }
+    fn new(
+        file: &'t DynamicFile,
+        config: &'t Config,
+        cache: Option<syn::Ident>,
+    ) -> EmbedDynamicFile<'t> {
+        EmbedDynamicFile {
+            file,
+            config,
+            cache,
+        }
     }
 }
 
@@ -99,6 +108,15 @@ impl<'t> MakeEmbed for EmbedDynamicFile<'t> {
         };
         let mime_type = file.mime_type().make_embed();
         let file_type = file_type(self.config);
+        let cache = if self.config.should_uncompressed() {
+            quote! {}
+        } else {
+            let cache = self
+                .cache
+                .as_ref()
+                .expect("a compressed embed needs a cache for each file");
+            quote! {, &#cache }
+        };
         // Make sure that the order of these parameters is correct!
         quote! {
             #file_type::__internal_make(
@@ -111,7 +129,8 @@ impl<'t> MakeEmbed for EmbedDynamicFile<'t> {
                 #etag,
                 #last_modified,
                 #last_modified_timestamp,
-                #mime_type,
+                #mime_type
+                #cache
             )
         }
     }
@@ -131,28 +150,39 @@ pub(crate) fn generate_embed_impl(
     folder_path: &str,
     prefix: &str,
 ) -> TokenStream2 {
-    // Collect (path, embed-tokens) pairs and sort them by path so the generated
-    // table can be searched at runtime with a binary search.
-    let mut entries: Vec<(String, TokenStream2)> = get_files(folder_path, config, prefix)
+    // Collect files and sort them by path so the generated table can be
+    // searched at runtime with a binary search.
+    let mut files: Vec<(String, DynamicFile)> = get_files(folder_path, config, prefix)
         .filter_map(
             |FileEntry {
                  rel_path,
                  full_canonical_path,
              }| {
-                if let Ok(file) = DynamicFile::read_from_fs(full_canonical_path) {
-                    let file_embed = EmbedDynamicFile::new(&file, config).make_embed();
-                    Some((rel_path, file_embed))
-                } else {
-                    None
-                }
+                DynamicFile::read_from_fs(full_canonical_path)
+                    .ok()
+                    .map(|file| (rel_path, file))
             },
         )
         .collect();
-    entries.sort_by(|(a, _), (b, _)| a.cmp(b));
+    files.sort_by(|(a, _), (b, _)| a.cmp(b));
 
-    let embeds: Vec<TokenStream2> = entries
+    let cached = !config.should_uncompressed();
+    let mut caches: Vec<TokenStream2> = Vec::new();
+    let embeds: Vec<TokenStream2> = files
         .into_iter()
-        .map(|(rel_path, file_embed)| {
+        .enumerate()
+        .map(|(index, (rel_path, file))| {
+            let cache = if cached {
+                let cache = quote::format_ident!("__RUST_EMBED_CACHE_{}", index);
+                caches.push(quote! {
+                    static #cache: ::std::sync::OnceLock<::std::vec::Vec<u8>> =
+                        ::std::sync::OnceLock::new();
+                });
+                Some(cache)
+            } else {
+                None
+            };
+            let file_embed = EmbedDynamicFile::new(&file, config, cache).make_embed();
             quote! {
                 (#rel_path, #file_embed),
             }
@@ -164,6 +194,7 @@ pub(crate) fn generate_embed_impl(
     quote! {
       impl #ident {
           fn get(path: &str) -> Option<#file_type> {
+              #(#caches)*
               // Sorted by path at macro-expansion time, so a binary search is valid.
               const ENTRIES: &[(&str, #file_type)] = &[
                   #(#embeds)*
